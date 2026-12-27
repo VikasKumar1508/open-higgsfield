@@ -8,8 +8,7 @@ import {
   blobPathname,
   resolveDeviceId,
 } from "@/generation/device";
-
-// Anyone who can hit this route can upload. Gate it when auth exists.
+import { PLATFORM_KEY_COOKIE, decodeCredentials } from "@/generation/credentials";
 
 export async function POST(request: Request): Promise<NextResponse> {
   const incoming = (await request.json()) as HandleUploadBody;
@@ -19,7 +18,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   console.info("[blob] upload", summarizeBlobEvent(body));
 
   try {
-    const token = process.env.OPEN_HIGGSFIELD_READ_WRITE_TOKEN;
+    const token = process.env.OPEN_HIGGSFIELD_READ_WRITE_TOKEN || process.env.BLOB_READ_WRITE_TOKEN;
     if (!token) throw new Error("Missing OPEN_HIGGSFIELD_READ_WRITE_TOKEN");
     const json = await handleUpload({
       body,
@@ -27,6 +26,11 @@ export async function POST(request: Request): Promise<NextResponse> {
       token,
       onBeforeGenerateToken: async (pathname) => {
         console.info("[blob] token", { pathname });
+        /* Uploads are only for someone who has saved a platform key. */
+        const jar = await cookies();
+        if (!decodeCredentials(jar.get(PLATFORM_KEY_COOKIE)?.value)) {
+          throw new Error("Add your platform key before uploading");
+        }
         return {
           allowedContentTypes: [
             "image/jpeg",
