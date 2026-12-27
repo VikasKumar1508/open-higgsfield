@@ -37,8 +37,15 @@ export async function submitGeneration(plane: GenerationPlane) {
     ...plane,
     settings: parseSettings(model, plane.settings),
   };
-  const { path, body } = toPlatform(parsed);
-  return createPlatformClient(await readCredentials()).submit(path, body);
+  /* Production Next.js hides the message of a thrown server action error, so
+     the reason travels back as data. */
+  try {
+    const { path, body } = toPlatform(parsed);
+    const queued = await createPlatformClient(await readCredentials()).submit(path, body);
+    return { ok: true as const, ...queued };
+  } catch (caught) {
+    return { ok: false as const, error: caught instanceof Error ? caught.message : String(caught) };
+  }
 }
 
 /** Every request in flight, answered in one round trip. Next dispatches server
@@ -67,8 +74,7 @@ async function readStoredCredentials() {
 async function readCredentials() {
   const stored = await readStoredCredentials();
   if (!stored) throw new MissingCredentialsError();
-  const baseUrl = process.env.HF_API_BASE_URL;
-  if (!baseUrl) throw new Error("Missing HF_API_BASE_URL");
+  const baseUrl = process.env.HF_API_BASE_URL || "https://api.higgsfield.ai";
   return { ...stored, baseUrl };
 }
 
